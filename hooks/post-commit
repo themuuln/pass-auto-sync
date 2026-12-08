@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# post-commit: sync the pass store after every pass commit; no-op elsewhere.
+# Installed by pass-auto-sync: https://github.com/themuuln/pass-auto-sync
+set -uo pipefail
+[ -n "${PASS_AUTO_SYNC_RUNNING:-}" ] && exit 0
+
+store="${PASSWORD_STORE_DIR:-__STORE__}"
+top="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+[ -n "$top" ] || exit 0
+[ "$(cd "$top" && pwd -P)" = "$(cd "$store" 2>/dev/null && pwd -P)" ] || exit 0
+
+bin="${PASS_AUTO_SYNC_BIN:-__BIN__}"
+[ -x "$bin" ] || exit 0
+
+export PASSWORD_STORE_DIR="$store"
+export PASS_AUTO_SYNC_RUNNING=1
+unset GIT_DIR GIT_WORK_TREE GIT_NAMESPACE GIT_INDEX_FILE GIT_INDEX_VERSION GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+exec "$bin"

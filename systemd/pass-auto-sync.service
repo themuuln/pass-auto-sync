@@ -1,0 +1,9 @@
+[Unit]
+Description=Sync the pass password store with its git remote
+Documentation=https://github.com/themuuln/pass-auto-sync
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PASSWORD_STORE_DIR=__STORE__
+ExecStart=__BIN__

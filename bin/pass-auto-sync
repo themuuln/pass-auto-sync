@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# pass-auto-sync: bidirectional git sync for a pass(1) password store.
+#
+# Safe by design:
+#   - concurrent runs (post-commit hook + timer) are serialized with a lock;
+#   - it is a no-op while a pass operation has uncommitted changes;
+#   - a conflicting rebase is aborted, never left in progress;
+#   - offline or auth failures are silent no-ops.
+#
+# Environment:
+#   PASSWORD_STORE_DIR     store path       (default: ~/.password-store)
+#   PASS_AUTO_SYNC_REMOTE  git remote       (default: origin)
+#   PASS_AUTO_SYNC_BRANCH  branch to sync   (default: current branch)
+#   PASS_AUTO_SYNC_VERBOSE 1 to log progress
+set -uo pipefail
+
+store="${PASSWORD_STORE_DIR:-$HOME/.password-store}"
+remote="${PASS_AUTO_SYNC_REMOTE:-origin}"
+verbose="${PASS_AUTO_SYNC_VERBOSE:-0}"
+
+log() { if [ "$verbose" = 1 ]; then printf 'pass-auto-sync: %s\n' "$*" >&2; fi; }
+warn() { printf 'pass-auto-sync: %s\n' "$*" >&2; }
+
+git -C "$store" rev-parse --git-dir >/dev/null 2>&1 || exit 0
+branch="${PASS_AUTO_SYNC_BRANCH:-$(git -C "$store" symbolic-ref --quiet --short HEAD 2>/dev/null)}"
+[ -n "$branch" ] || exit 0
+cd "$store" || exit 0
+
+export GIT_TERMINAL_PROMPT=0
+export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=10}"
+
+# --- serialize concurrent runs ------------------------------------------------
+lockdir="${TMPDIR:-/tmp}/pass-auto-sync-$(id -u)-$(printf '%s' "$store" | cksum | awk '{print $1}').lock"
+acquire_lock() {
+	mkdir "$lockdir" 2>/dev/null && { printf '%s\n' "$$" >"$lockdir/pid"; return 0; }
+	local pid
+	pid="$(cat "$lockdir/pid" 2>/dev/null || true)"
+	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then return 1; fi
+	rm -rf "$lockdir" 2>/dev/null
+	mkdir "$lockdir" 2>/dev/null && { printf '%s\n' "$$" >"$lockdir/pid"; return 0; }
+	return 1
+}
+acquire_lock || exit 0
+trap 'rm -rf "$lockdir"' EXIT
+
+# A pass operation may be mid-flight (file written, not committed yet).
+git diff --quiet 2>/dev/null || exit 0
+git diff --cached --quiet 2>/dev/null || exit 0
+
+# Fetch; offline or auth failure is a no-op.
+git fetch --quiet "$remote" "$branch" 2>/dev/null || { log 'fetch failed'; exit 0; }
+upstream="$remote/$branch"
+
+# Remote moved: replay local commits on top, abort cleanly on conflict.
+if git rev-parse --verify --quiet "$upstream" >/dev/null &&
+	! git merge-base --is-ancestor "$upstream" HEAD 2>/dev/null; then
+	if ! GIT_EDITOR=true git rebase --quiet "$upstream"; then
+		git rebase --abort 2>/dev/null
+		warn "rebase conflict; resolve manually in $store"
+		exit 0
+	fi
+fi
+
+# Local has commits the remote lacks: push.
+if ! git merge-base --is-ancestor HEAD "$upstream" 2>/dev/null; then
+	git push --quiet "$remote" "HEAD:$branch" 2>/dev/null || warn 'push failed (offline?)'
+fi
+exit 0
