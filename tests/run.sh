@@ -19,7 +19,7 @@ hook="$HOME/.config/git/hooks/post-commit"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 head_subject() { git -C "$1" log -1 --format=%s "${2:-main}"; }
 
-printf '== setup ==\n'
+git init -q --bare -b main "$remote"
 git config --global user.email test@example.com
 git config --global user.name Test
 git config --global core.hooksPath "$HOME/.config/git/hooks"
