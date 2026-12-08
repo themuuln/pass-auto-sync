@@ -12,6 +12,17 @@ Automatic bidirectional git sync for [pass](https://www.passwordstore.org/), the
 
 Requirements: `pass` with a git-backed store, `git` and `bash`.
 
+### Homebrew
+
+```sh
+brew install themuuln/tap/pass-auto-sync
+pass-auto-sync-setup          # installs the git hook + background timer
+```
+
+`pass-auto-sync-setup --uninstall` removes the hook and timer.
+
+### From source
+
 ```sh
 git clone https://github.com/themuuln/pass-auto-sync.git
 cd pass-auto-sync
@@ -56,7 +67,7 @@ Runs are serialized with a lock, and the sync does nothing while the store has u
 
 ## Other devices
 
-Run the same installer on every computer that uses the store; mobile pass clients that support git pull on demand. When both sides changed the same entry, the encrypted files differ and git cannot merge them. Where the sync reports a conflict:
+Run the same setup on every computer that uses the store; mobile pass clients that support git pull on demand. When both sides changed the same entry, the encrypted files differ and git cannot merge them. Where the sync reports a conflict:
 
 ```sh
 pass git pull --rebase

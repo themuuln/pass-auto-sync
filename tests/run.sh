@@ -79,4 +79,23 @@ before="$(git -C "$remote" rev-parse main)"
 git -C "$tmp/unrelated" commit --allow-empty -qm 'unrelated commit'
 [ "$before" = "$(git -C "$remote" rev-parse main)" ] || fail 'hook acted on an unrelated repository'
 
+printf '== --bin reuses an existing binary ==\n'
+home2="$tmp/home2"
+bin2="$tmp/bin2/pass-auto-sync"
+store2="$tmp/store2"
+mkdir -p "$home2" "$(dirname "$bin2")"
+cp "$sync" "$bin2"
+chmod 755 "$bin2"
+git init -q -b main "$store2"
+HOME="$home2" "$root/install.sh" --store "$store2" --bin "$bin2" --no-service >/dev/null
+if [ -e "$home2/.local/bin/pass-auto-sync" ]; then
+	fail 'installer copied the binary despite --bin'
+fi
+grep -qF "$bin2" "$store2/.git/hooks/post-commit" || fail 'hook does not point at --bin'
+HOME="$home2" "$root/install.sh" --store "$store2" --bin "$bin2" --uninstall >/dev/null
+[ -x "$bin2" ] || fail 'uninstall removed an externally managed binary'
+if [ -e "$store2/.git/hooks/post-commit" ]; then
+	fail 'uninstall left the hook behind'
+fi
+
 printf 'all tests passed\n'

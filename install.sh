@@ -11,6 +11,7 @@ interval=600
 service=auto
 force=0
 uninstall=0
+bin_override=""
 plist_label=com.themuuln.pass-auto-sync
 plist="$HOME/Library/LaunchAgents/$plist_label.plist"
 unit_dir="$HOME/.config/systemd/user"
@@ -22,6 +23,7 @@ Usage: $0 [options]
 Options:
   --store PATH        pass store (default: \$PASSWORD_STORE_DIR or ~/.password-store)
   --prefix DIR        install the script here (default: \$PREFIX or ~/.local/bin)
+  --bin PATH          use an existing pass-auto-sync binary instead of installing one
   --interval SECONDS  background sync interval (default: 600)
   --no-service        install only the script and the git hook
   --force             replace an existing post-commit hook (it is backed up)
@@ -34,6 +36,7 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 		--store) store="${2:?--store needs a path}"; shift 2 ;;
 		--prefix) prefix="${2:?--prefix needs a path}"; shift 2 ;;
+		--bin) bin_override="${2:?--bin needs a path}"; shift 2 ;;
 		--interval) interval="${2:?--interval needs seconds}"; shift 2 ;;
 		--no-service) service=none; shift ;;
 		--force) force=1; shift ;;
@@ -72,7 +75,11 @@ else
 	hooks_dir="$gitdir/hooks"
 fi
 
-bin="$prefix/pass-auto-sync"
+if [ -n "$bin_override" ]; then
+	bin="$bin_override"
+else
+	bin="$prefix/pass-auto-sync"
+fi
 hook="$hooks_dir/post-commit"
 
 render_hook() {
@@ -92,13 +99,18 @@ if [ "$uninstall" = 1 ]; then
 	if [ -f "$hook" ] && render_hook | cmp -s - "$hook"; then
 		rm -f "$hook"
 	fi
-	rm -f "$bin"
+	if [ -z "$bin_override" ]; then
+		rm -f "$bin"
+	fi
 	printf 'pass-auto-sync uninstalled.\n'
 	exit 0
 fi
 
-mkdir -p "$prefix" "$hooks_dir"
-install -m 755 "$root/bin/pass-auto-sync" "$bin"
+mkdir -p "$hooks_dir"
+if [ -z "$bin_override" ]; then
+	mkdir -p "$prefix"
+	install -m 755 "$root/bin/pass-auto-sync" "$bin"
+fi
 
 tmp_hook="$(mktemp "${TMPDIR:-/tmp}/pass-auto-sync-hook.XXXXXX")"
 trap 'rm -f "$tmp_hook"' EXIT
